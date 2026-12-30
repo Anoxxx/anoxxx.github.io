@@ -1,4 +1,4 @@
-import { discussion } from './discussion.mjs?v=3';
+import { discussion } from './discussion.mjs?v=5';
 
 const api = 'https://reading-room-zf.ieffei.chatgpt.site/room';
 const toBytes = (s) => new TextEncoder().encode(s);

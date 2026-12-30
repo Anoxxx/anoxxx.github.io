@@ -189,6 +189,16 @@ export function discussion({ call, lock, seal, read, toggle = null }) {
       && a.end >= a.start && passages[a.start]?.lang === a.lang && passages[a.end]?.lang === a.lang
       && a.from <= passages[a.start].textContent.length && a.to <= passages[a.end].textContent.length;
   }
+  // Passage offsets can still be in bounds after the author replaces the text.
+  function matchesQuote(a) {
+    if (!valid(a)) return false;
+    const text = passages.slice(a.start, a.end + 1)
+      .filter((span) => span.lang === a.lang)
+      .map((span) => span.textContent.slice(span === passages[a.start] ? a.from : 0,
+        span === passages[a.end] ? a.to : undefined))
+      .join(' ').trim().replace(/\s+/g, ' ');
+    return (text.length > 360 ? text.slice(0, 359) + '…' : text) === a.quote;
+  }
   function mark() {
     highlights = (enabled ? items : []).filter((m) => !m.parent && (!m.resolved || m.id === active) && m.anchor?.lang === lang())
       .map((m) => ({ id: m.id, range: rangeOf(m.anchor) }));
@@ -420,6 +430,7 @@ export function discussion({ call, lock, seal, read, toggle = null }) {
       thread.id = 'thread-' + m.id;
       thread.readingAnchor = m.anchor;
       if (m.anchor) thread.append(button(m.anchor.quote, 'rr-quote', () => jump(m)));
+      if (m.earlier) thread.append(element('small', '', tr('Earlier wording', '原文已修改')), element('blockquote', 'rr-quote', m.earlier));
       thread.append(userMessage(m, !replies.length));
       for (const reply of replies) thread.append(userMessage(reply, true));
       const controls = element('div', 'rr-row');
@@ -457,8 +468,10 @@ export function discussion({ call, lock, seal, read, toggle = null }) {
       for (const row of rows) {
         try {
           const msg = await read(row.payload);
-          if (typeof msg.name === 'string' && typeof msg.body === 'string' && valid(msg.anchor) && msg.id === row.id && msg.parent === row.parent) {
-            out.push({ ...row, name: msg.name, body: msg.body, anchor: msg.anchor });
+          if (typeof msg.name === 'string' && typeof msg.body === 'string' && msg.id === row.id && msg.parent === row.parent) {
+            const a = msg.anchor;
+            const earlier = a && !matchesQuote(a) && typeof a.quote === 'string' && a.quote.length <= 360 ? a.quote : null;
+            if (earlier || valid(a)) out.push({ ...row, name: msg.name, body: msg.body, anchor: earlier ? null : a, earlier });
           }
         } catch { /* Unreadable records cannot supply markup or block other readers. */ }
       }

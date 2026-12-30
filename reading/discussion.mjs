@@ -16,6 +16,7 @@ export function discussion({ call, lock, seal, read }) {
   const tr = (en, zh) => (lang() === 'en' ? en : zh);
   const article = document.querySelector('article');
   const passages = [...article.querySelectorAll('span[lang]')];
+  const wide = matchMedia('(min-width: 880px) and (min-height: 486px)');
   let items = [];
   let person = '';
   let pending = null;
@@ -23,6 +24,7 @@ export function discussion({ call, lock, seal, read }) {
   let selection = null;
   let highlights = [];
   let viewResolved = false;
+  let listView = false;
   let busy = false;
   let refreshing = null;
   let lastList = '';
@@ -69,16 +71,26 @@ export function discussion({ call, lock, seal, read }) {
   const tabs = element('div', 'rr-filter');
   const tabCurrent = button('', '', () => tab(false));
   const tabDone = button('', '', () => tab(true));
+  const switchView = button('', 'rr-mode', () => {
+    listView = !listView;
+    paint();
+    if (active) reveal(active);
+  });
   const add = button('', '', () => compose(null, selection));
   const selectedButton = button('', 'rr-select', () => compose(null, selection));
   selectedButton.hidden = true;
-  selectedButton.addEventListener('pointerdown', (e) => e.preventDefault());
+  for (const action of [selectedButton, add, open]) {
+    action.addEventListener('pointerdown', (event) => {
+      if (selection) event.preventDefault();
+    });
+  }
   const hint = element('p', 'rr-hint');
   actions.append(cancel, send);
   composer.append(citation, named, note, privacy, actions);
-  top.append(heading, dismiss);
-  tabs.append(tabCurrent, tabDone, add);
-  pane.append(top, tabs, status, composer, hint, blocks);
+  top.append(heading, add, dismiss);
+  tabs.append(tabCurrent, tabDone, switchView);
+  blocks.append(composer);
+  pane.append(top, tabs, status, hint, blocks);
   dock.append(open, exit);
   document.body.append(pane, dock, selectedButton);
 
@@ -86,6 +98,8 @@ export function discussion({ call, lock, seal, read }) {
     pane.hidden = false;
     open.setAttribute('aria-expanded', 'true');
     dock.classList.add('rr-showing');
+    mark();
+    scheduleLayout();
     sync();
   }
   function close() {
@@ -120,11 +134,14 @@ export function discussion({ call, lock, seal, read }) {
       part.setEnd(point, end ? r.endOffset : r.startOffset);
       return part.toString().length;
     }
-    const quote = s.toString().trim().replace(/\s+/g, ' ');
+    const from = offset(first, r.startContainer, false);
+    const to = offset(last, r.endContainer, true);
+    const quote = shown.map((n) => n.textContent.slice(n === first ? from : 0, n === last ? to : undefined))
+      .join(' ').trim().replace(/\s+/g, ' ');
     if (!quote) return null;
     return {
       start: passages.indexOf(first), end: passages.indexOf(last), lang: lang(),
-      from: offset(first, r.startContainer, false), to: offset(last, r.endContainer, true),
+      from, to,
       quote: quote.length > 360 ? quote.slice(0, 359) + '…' : quote,
     };
   }
@@ -156,7 +173,12 @@ export function discussion({ call, lock, seal, read }) {
       .map((m) => ({ id: m.id, range: rangeOf(m.anchor) }));
     if (CSS.highlights && window.Highlight) {
       CSS.highlights.set('passages', new Highlight(...highlights.filter((h) => h.id !== active).map((h) => h.range)));
-      CSS.highlights.set('chosen', new Highlight(...highlights.filter((h) => h.id === active).map((h) => h.range)));
+      const chosen = highlights.filter((h) => h.id === active).map((h) => h.range);
+      if (!pane.hidden && pending?.anchor?.lang === lang()) chosen.push(rangeOf(pending.anchor));
+      CSS.highlights.set('chosen', new Highlight(...chosen));
+    }
+    for (const card of blocks.querySelectorAll('.rr-thread')) {
+      card.classList.toggle('rr-active', card.id === 'thread-' + active);
     }
   }
   function jump(m) {
@@ -165,27 +187,63 @@ export function discussion({ call, lock, seal, read }) {
     const a = m.anchor;
     if (a.lang !== lang()) document.querySelector('[data-language=' + (a.lang === 'en' ? 'en' : 'zh') + ']').click();
     const el = passages[a.start];
-    if (el.closest('details')) el.closest('details').open = true;
+    for (const span of passages.slice(a.start, a.end + 1)) {
+      const details = span.closest('details');
+      if (details) details.open = true;
+    }
     mark();
     requestAnimationFrame(() => {
       const r = rangeOf(a);
       const rail = document.querySelector('aside');
-      const space = innerWidth <= 760 && getComputedStyle(rail).position === 'sticky' ? rail.offsetHeight : 0;
-      if (innerWidth < 940) close();
-      window.scrollTo({ top: scrollY + r.getBoundingClientRect().top - space - 64, behavior: 'instant' });
-      if (!CSS.highlights) getSelection().selectAllChildren(el);
+      const space = innerWidth <= 760 && getComputedStyle(rail).position === 'sticky' && !el.closest('h1, .lead') ? rail.offsetHeight : 0;
+      if (!wide.matches) close();
+      const y = r.getBoundingClientRect().top;
+      if (y < space + 30 || y > innerHeight - 100) {
+        window.scrollTo({ top: scrollY + y - space - (innerHeight - space) * 0.29, behavior: 'instant' });
+      }
+      if (!CSS.highlights) {
+        getSelection().removeAllRanges();
+        getSelection().addRange(r);
+      }
+      scheduleLayout();
     });
   }
   function checkSelection() {
     selection = selectionAnchor();
-    selectedButton.hidden = !selection;
-    if (!selection) return;
-    const rect = getSelection().getRangeAt(0).getBoundingClientRect();
-    selectedButton.style.left = Math.max(8, Math.min(innerWidth - selectedButton.offsetWidth - 8, rect.right - 20)) + 'px';
-    selectedButton.style.top = Math.max(8, Math.min(innerHeight - 50, rect.bottom + 7)) + 'px';
+    add.textContent = selection ? tr('Comment on selection', '评论选中内容') : tr('+ New comment', '+ 新评论');
+    positionAction();
+  }
+  function positionAction() {
+    if (!selection || (!wide.matches && !pane.hidden)) {
+      selectedButton.hidden = true;
+      return;
+    }
+    const range = rangeOf(selection);
+    const rect = [...range.getClientRects()].filter((r) => r.width && r.bottom > 0 && r.top < innerHeight).at(-1);
+    if (!rect) {
+      selectedButton.hidden = true;
+      return;
+    }
+    selectedButton.hidden = false;
+    const limit = pane.hidden ? innerWidth : pane.getBoundingClientRect().left;
+    const width = selectedButton.offsetWidth;
+    const height = selectedButton.offsetHeight;
+    const edge = article.getBoundingClientRect().right;
+    const margin = pane.hidden ? document.querySelector('aside').getBoundingClientRect().left : limit;
+    const side = wide.matches && edge + width + 15 < margin;
+    const x = side ? edge + 9 : Math.min(limit - width - 8, rect.right - 20);
+    const y = side ? rect.top - 6 : rect.bottom + height + 10 < innerHeight ? rect.bottom + 8 : rect.top - height - 8;
+    selectedButton.style.left = Math.max(8, x) + 'px';
+    selectedButton.style.top = Math.max(8, Math.min(innerHeight - height - 8, y)) + 'px';
   }
   document.addEventListener('selectionchange', checkSelection);
-  window.addEventListener('scroll', () => { selectedButton.hidden = true; }, { passive: true });
+  window.addEventListener('scroll', scheduleLayout, { passive: true });
+  window.addEventListener('resize', scheduleLayout);
+  article.addEventListener('toggle', scheduleLayout, true);
+  const observer = new ResizeObserver(scheduleLayout);
+  observer.observe(blocks);
+  observer.observe(composer);
+  observer.observe(document.querySelector('main'));
   article.addEventListener('click', (event) => {
     if (!getSelection().isCollapsed) return;
     const hit = highlights.find(({ range }) => [...range.getClientRects()].some((rect) =>
@@ -194,6 +252,7 @@ export function discussion({ call, lock, seal, read }) {
       event.preventDefault();
       show();
       active = hit.id;
+      listView = false;
       viewResolved = !!items.find((m) => m.id === active)?.resolved;
       paint();
       reveal(active);
@@ -201,12 +260,13 @@ export function discussion({ call, lock, seal, read }) {
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !pane.hidden) close();
-    if (event.altKey && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'm') {
+    if (event.altKey && (event.metaKey || event.ctrlKey) && event.code === 'KeyM') {
       event.preventDefault();
       compose(null, selectionAnchor());
     }
   });
   function compose(parent, anchor) {
+    if (composer.inert) return;
     if (!composer.hidden && note.value.trim() && (parent !== pending?.parent || anchor !== pending?.anchor)) {
       if (!confirm(tr('Discard your current draft?', '放弃当前草稿？'))) return;
     }
@@ -214,6 +274,7 @@ export function discussion({ call, lock, seal, read }) {
     pending = { parent, anchor };
     active = parent;
     viewResolved = false;
+    if (anchor) listView = false;
     getSelection().removeAllRanges();
     selectedButton.hidden = true;
     show();
@@ -222,11 +283,66 @@ export function discussion({ call, lock, seal, read }) {
     citation.hidden = !citation.textContent;
     if (person) named.value = person;
     paint();
-    (named.value ? note : named).focus();
+    (named.value ? note : named).focus({ preventScroll: true });
   }
   function reveal(id) {
     const box = document.getElementById('thread-' + id);
-    if (box) blocks.scrollTop += box.getBoundingClientRect().top - blocks.getBoundingClientRect().top;
+    if (!box) return;
+    if (inMargin()) scheduleLayout();
+    else blocks.scrollTop += box.getBoundingClientRect().top - blocks.getBoundingClientRect().top;
+  }
+  const inMargin = () => wide.matches && !viewResolved && !listView;
+  let frame = 0;
+  function scheduleLayout() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      positionAction();
+      if (!pane.hidden) alignCards();
+    });
+  }
+  function lineTop(anchor) {
+    if (!anchor || anchor.lang !== lang()) return null;
+    const first = [...rangeOf(anchor).getClientRects()].find((r) => r.width && r.height);
+    return first?.top ?? passages[anchor.start].closest('details')?.getBoundingClientRect().top ?? null;
+  }
+  // Keep the active card by its line. Neighbouring cards yield space above and below it.
+  function alignCards() {
+    const cards = [...blocks.children].filter((card) => !card.hidden);
+    if (!cards.length || !inMargin()) {
+      blocks.style.paddingBottom = '';
+      for (const card of cards) card.style.marginTop = '';
+      return;
+    }
+    const bounds = blocks.getBoundingClientRect();
+    const heights = cards.map((card) => card.offsetHeight);
+    const lines = cards.map((card) => {
+      const y = lineTop(card.readingAnchor);
+      return y === null ? null : y - bounds.top - 16;
+    });
+    const visible = (line) => line !== null && line > -bounds.top && line < bounds.height;
+    let pivot = composer.hidden ? cards.findIndex((card, i) => card.classList.contains('rr-active') && visible(lines[i]))
+      : cards.indexOf(composer);
+    if (pivot < 0) pivot = lines.findIndex(visible);
+    if (pivot < 0) pivot = Math.max(0, cards.findIndex((card) => card.classList.contains('rr-active')));
+    const tops = [];
+    const limit = bounds.height - heights[pivot] - 6;
+    tops[pivot] = Math.max(0, Math.min(limit, visible(lines[pivot]) ? lines[pivot] : 0));
+    for (let i = pivot - 1; i >= 0; i--) {
+      tops[i] = Math.min(tops[i + 1] - heights[i] - 12, visible(lines[i]) ? lines[i] : Infinity);
+    }
+    for (let i = pivot + 1; i < cards.length; i++) {
+      tops[i] = Math.max(tops[i - 1] + heights[i - 1] + 12, visible(lines[i]) ? lines[i] : 0);
+    }
+    cards.forEach((card, i) => {
+      const gap = i ? tops[i] - tops[i - 1] - heights[i - 1] : Math.max(0, tops[0]);
+      card.style.marginTop = gap + 'px';
+    });
+    blocks.style.paddingBottom = Math.max(6, bounds.height - tops.at(-1) - heights.at(-1)) + 'px';
+    blocks.scrollTop = Math.max(0, -tops[0]);
+  }
+  function byPassage(a, b) {
+    return (a?.start ?? -1) - (b?.start ?? -1) || (a?.from ?? 0) - (b?.from ?? 0);
   }
   function userMessage(m, removable) {
     const msg = element('div', 'rr-message');
@@ -248,30 +364,38 @@ export function discussion({ call, lock, seal, read }) {
     const held = blocks.scrollTop;
     open.textContent = tr('Comments', '评论') + (count ? ' (' + count + ')' : '');
     exit.textContent = tr('Lock', '锁定');
-    heading.textContent = tr('Discussion', '讨论');
+    heading.textContent = tr('Comments', '评论');
     pane.setAttribute('aria-label', heading.textContent);
     dismiss.textContent = tr('Close', '关闭');
     tabCurrent.textContent = tr('Open', '进行中') + ' (' + count + ')';
     tabDone.textContent = tr('Resolved', '已解决') + ' (' + (roots.length - count) + ')';
     tabCurrent.setAttribute('aria-pressed', String(!viewResolved));
     tabDone.setAttribute('aria-pressed', String(viewResolved));
-    add.textContent = tr('New comment', '新评论');
+    switchView.hidden = viewResolved || !current.length;
+    switchView.textContent = listView ? tr('In margin', '页边显示') : tr('List view', '列表显示');
+    add.textContent = selection ? tr('Comment on selection', '评论选中内容') : tr('+ New comment', '+ 新评论');
     selectedButton.textContent = tr('Comment', '评论');
     named.placeholder = tr('Display name', '显示名称');
     named.setAttribute('aria-label', named.placeholder);
     note.placeholder = pending?.parent ? tr('Write a reply…', '回复…') : tr('Write a comment…', '写下评论…');
     note.setAttribute('aria-label', note.placeholder);
     cancel.textContent = tr('Cancel', '取消');
-    send.textContent = pending?.parent ? tr('Reply', '回复') : tr('Post', '发表');
+    send.textContent = composer.inert ? tr('Posting…', '发送中…') : pending?.parent ? tr('Reply', '回复') : tr('Post', '发表');
     privacy.textContent = tr('Names are unverified. Anyone with the code can read and resolve threads. You can delete your posts without replies during this session.', '姓名未经验证，持口令者都能阅读并处理讨论。在本次会话中，你可以删除自己尚无回复的留言。');
     hint.hidden = !composer.hidden || !!current.length;
     hint.textContent = viewResolved ? tr('No resolved threads.', '还没有已解决的讨论。')
       : tr('Select a passage to comment on it, or choose New comment to discuss the document.', '选中一段文字进行评论，或点“新评论”讨论整篇文章。');
-    blocks.replaceChildren();
-    for (const m of current.reverse()) {
+    // Keep the form mounted so an incoming reply cannot interrupt a draft.
+    for (const card of blocks.querySelectorAll('.rr-thread')) card.remove();
+    const target = pending?.parent && roots.find((m) => m.id === pending.parent);
+    composer.readingAnchor = pending?.anchor || target?.anchor;
+    const ordered = inMargin() ? current.sort((a, b) => byPassage(a.anchor, b.anchor)) : current.reverse();
+    let beforeDraft = !!target && inMargin();
+    for (const m of ordered) {
       const replies = items.filter((x) => x.parent === m.id);
       const thread = element('div', 'rr-thread');
       thread.id = 'thread-' + m.id;
+      thread.readingAnchor = m.anchor;
       if (m.anchor) thread.append(button(m.anchor.quote, 'rr-quote', () => jump(m)));
       thread.append(userMessage(m, !replies.length));
       for (const reply of replies) thread.append(userMessage(reply, true));
@@ -281,10 +405,14 @@ export function discussion({ call, lock, seal, read }) {
         change('resolve', { id: m.id, resolved: !m.resolved });
       }));
       thread.append(controls);
-      blocks.append(thread);
+      if (beforeDraft || (pending?.anchor && inMargin() && byPassage(m.anchor, pending.anchor) < 0)) {
+        blocks.insertBefore(thread, composer);
+      } else blocks.append(thread);
+      if (m.id === pending?.parent) beforeDraft = false;
     }
-    blocks.scrollTop = held;
+    blocks.scrollTop = composer.hidden ? held : 0;
     mark();
+    scheduleLayout();
   }
   function sync() {
     if (!refreshing) refreshing = load().finally(() => { refreshing = null; });
@@ -324,13 +452,16 @@ export function discussion({ call, lock, seal, read }) {
     send.disabled = true;
     status.textContent = '';
     try {
-      await call(action, data);
       if (action === 'post') {
+        composer.inert = true;
+        send.textContent = tr('Posting…', '发送中…');
+        const payload = await seal(data);
+        await call('post', { id: data.id, parent: data.parent, payload });
         composer.hidden = true;
         note.value = '';
         pending = null;
         active = data.parent || data.id;
-      }
+      } else await call(action, data);
       if (refreshing) await refreshing;
       await sync();
       if (action === 'post') reveal(active);
@@ -338,7 +469,12 @@ export function discussion({ call, lock, seal, read }) {
       status.textContent = error.status === 409 ? tr('This thread changed. Check the discussion and try again.', '讨论有更新，请检查后重试。')
         : tr('Could not save. Please try again.', '保存失败，请重试。');
       await sync();
-    } finally { send.disabled = false; busy = false; }
+    } finally {
+      composer.inert = false;
+      send.disabled = false;
+      send.textContent = pending?.parent ? tr('Reply', '回复') : tr('Post', '发表');
+      busy = false;
+    }
   }
   composer.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -347,11 +483,15 @@ export function discussion({ call, lock, seal, read }) {
     if (!body || !person || busy) return;
     const id = crypto.randomUUID();
     const { parent, anchor } = pending;
-    const payload = await seal({ id, parent, name: person, anchor, body });
-    await change('post', { id, parent, payload });
+    await change('post', { id, parent, name: person, anchor, body });
   });
   note.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') composer.requestSubmit(); });
-  new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  wide.addEventListener('change', paint);
+  new MutationObserver(() => {
+    getSelection().removeAllRanges();
+    selection = null;
+    paint();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
   setInterval(() => { if (!document.hidden) sync(); }, 10000);
   paint();

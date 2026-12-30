@@ -1,4 +1,4 @@
-import { discussion } from './discussion.mjs';
+import { discussion } from './discussion.mjs?v=3';
 
 const api = 'https://reading-room-zf.ieffei.chatgpt.site/room';
 const toBytes = (s) => new TextEncoder().encode(s);
@@ -87,7 +87,7 @@ async function unlock(value) {
   document.body.append(runtime);
   const style = document.createElement('link');
   style.rel = 'stylesheet';
-  style.href = './discussion.css';
+  style.href = './discussion.css?v=3';
   document.head.append(style);
   const deadline = Date.now() + lifetime * 1000;
   let locked = false;

@@ -20,7 +20,9 @@ test('the production build is self-contained for GitHub Pages', async () => {
     'index.html',
     'review/index.html',
     'review/review.mjs',
-    'review/review.css',
+    'letter-of-intent/index.html',
+    'letter-of-intent/letter.css',
+    'letter-of-intent/letter.mjs',
     'reading/index.html',
     'reading/reader.mjs',
     'reading/discussion.mjs',
@@ -38,6 +40,11 @@ test('the production build is self-contained for GitHub Pages', async () => {
     'vendor/p5-brush.LICENSE.md',
   ];
   await Promise.all(expected.map((entry) => access(new URL(entry, build))));
+  const redirect = await readFile(new URL('review/review.mjs', build), 'utf8');
+  assert.ok(redirect.includes("location.replace('/letter-of-intent/' + location.hash)"));
+  const letter = await readFile(new URL('letter-of-intent/index.html', build), 'utf8');
+  assert.match(letter, /type="password"/);
+  assert.doesNotMatch(letter, /<article/);
   const oldReader = await readFile(new URL('reading/reader.mjs', build), 'utf8');
   assert.match(oldReader, /location\.replace\('\/thesis\/' \+ location\.hash\)/);
   const thesis = await readFile(new URL('thesis/index.html', build), 'utf8');

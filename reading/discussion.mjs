@@ -1,5 +1,5 @@
 /* The host supplies an authenticated transport and encrypts each message before storage. */
-export function discussion({ call, lock, seal, read }) {
+export function discussion({ call, lock, seal, read, toggle = null }) {
   const element = (tag, cls, text) => {
     const item = document.createElement(tag);
     if (cls) item.className = cls;
@@ -12,6 +12,8 @@ export function discussion({ call, lock, seal, read }) {
     b.addEventListener('click', handler);
     return b;
   };
+  // In opt-in mode a closed drawer and a disabled discussion are distinct.
+  let enabled = !toggle;
   const lang = () => document.documentElement.lang;
   const tr = (en, zh) => (lang() === 'en' ? en : zh);
   const article = document.querySelector('article');
@@ -92,7 +94,26 @@ export function discussion({ call, lock, seal, read }) {
   blocks.append(composer);
   pane.append(top, tabs, status, hint, blocks);
   dock.append(open, exit);
-  document.body.append(pane, dock, selectedButton);
+  document.body.append(pane, selectedButton);
+  if (toggle) {
+    toggle.after(dock);
+    toggle.addEventListener('click', () => {
+      enabled = !enabled;
+      toggle.setAttribute('aria-checked', String(enabled));
+      open.hidden = !enabled;
+      if (enabled) {
+        if (wide.matches) show();
+        else sync();
+        checkSelection();
+      } else {
+        selection = null;
+        selectedButton.hidden = true;
+        close();
+        toggle.focus({ preventScroll: true });
+      }
+    });
+    open.hidden = true;
+  } else document.body.append(dock);
 
   function show() {
     pane.hidden = false;
@@ -169,7 +190,7 @@ export function discussion({ call, lock, seal, read }) {
       && a.from <= passages[a.start].textContent.length && a.to <= passages[a.end].textContent.length;
   }
   function mark() {
-    highlights = items.filter((m) => !m.parent && (!m.resolved || m.id === active) && m.anchor?.lang === lang())
+    highlights = (enabled ? items : []).filter((m) => !m.parent && (!m.resolved || m.id === active) && m.anchor?.lang === lang())
       .map((m) => ({ id: m.id, range: rangeOf(m.anchor) }));
     if (CSS.highlights && window.Highlight) {
       CSS.highlights.set('passages', new Highlight(...highlights.filter((h) => h.id !== active).map((h) => h.range)));
@@ -195,7 +216,7 @@ export function discussion({ call, lock, seal, read }) {
     requestAnimationFrame(() => {
       const r = rangeOf(a);
       const rail = document.querySelector('aside');
-      const space = innerWidth <= 760 && getComputedStyle(rail).position === 'sticky' && !el.closest('h1, .lead') ? rail.offsetHeight : 0;
+      const space = rail && innerWidth <= 760 && getComputedStyle(rail).position === 'sticky' && !el.closest('h1, .lead') ? rail.offsetHeight : 0;
       if (!wide.matches) close();
       const y = r.getBoundingClientRect().top;
       if (y < space + 30 || y > innerHeight - 100) {
@@ -209,6 +230,7 @@ export function discussion({ call, lock, seal, read }) {
     });
   }
   function checkSelection() {
+    if (!enabled) return;
     selection = selectionAnchor();
     add.textContent = selection ? tr('Comment on selection', '评论选中内容') : tr('+ New comment', '+ 新评论');
     positionAction();
@@ -229,7 +251,7 @@ export function discussion({ call, lock, seal, read }) {
     const width = selectedButton.offsetWidth;
     const height = selectedButton.offsetHeight;
     const edge = article.getBoundingClientRect().right;
-    const margin = pane.hidden ? document.querySelector('aside').getBoundingClientRect().left : limit;
+    const margin = (pane.hidden && document.querySelector('aside')?.getBoundingClientRect().left) || limit;
     const side = wide.matches && edge + width + 15 < margin;
     const x = side ? edge + 9 : Math.min(limit - width - 8, rect.right - 20);
     const y = side ? rect.top - 6 : rect.bottom + height + 10 < innerHeight ? rect.bottom + 8 : rect.top - height - 8;
@@ -259,6 +281,7 @@ export function discussion({ call, lock, seal, read }) {
     }
   });
   document.addEventListener('keydown', (event) => {
+    if (!enabled) return;
     if (event.key === 'Escape' && !pane.hidden) close();
     if (event.altKey && (event.metaKey || event.ctrlKey) && event.code === 'KeyM') {
       event.preventDefault();
@@ -362,7 +385,7 @@ export function discussion({ call, lock, seal, read }) {
     const count = roots.filter((m) => !m.resolved).length;
     const current = roots.filter((m) => !!m.resolved === viewResolved);
     const held = blocks.scrollTop;
-    open.textContent = tr('Comments', '评论') + (count ? ' (' + count + ')' : '');
+    open.textContent = (toggle ? 'Threads' : tr('Comments', '评论')) + (count ? ' (' + count + ')' : '');
     exit.textContent = tr('Lock', '锁定');
     heading.textContent = tr('Comments', '评论');
     pane.setAttribute('aria-label', heading.textContent);
@@ -415,6 +438,7 @@ export function discussion({ call, lock, seal, read }) {
     scheduleLayout();
   }
   function sync() {
+    if (!enabled) return Promise.resolve();
     if (!refreshing) refreshing = load().finally(() => { refreshing = null; });
     return refreshing;
   }

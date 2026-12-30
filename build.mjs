@@ -14,6 +14,9 @@ await mkdir(build, { recursive: true });
 
 await Promise.all([
   copy('index.html'),
+  copy('review/index.html'),
+  copy('review/review.mjs'),
+  copy('review/review.css'),
   copy('reading/index.html'),
   copy('reading/reader.mjs'),
   copy('reading/discussion.mjs'),

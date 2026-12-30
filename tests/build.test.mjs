@@ -18,6 +18,9 @@ test('the production build is self-contained for GitHub Pages', async () => {
 
   const expected = [
     'index.html',
+    'review/index.html',
+    'review/review.mjs',
+    'review/review.css',
     'reading/index.html',
     'reading/reader.mjs',
     'reading/discussion.mjs',

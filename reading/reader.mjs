@@ -12,14 +12,44 @@ const submit = form.querySelector('button');
 const base = location.pathname;
 
 async function request(fields) {
-  const response = await fetch(api, {
-    method: 'POST', mode: 'cors', cache: 'no-store', credentials: 'omit',
-    referrerPolicy: 'no-referrer', redirect: 'error',
-    body: JSON.stringify(fields), headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!response.ok) throw Object.assign(new Error('Request failed'), { status: response.status });
-  return response.json();
+  const login = fields.action === 'login';
+  const controller = new AbortController();
+  let timer = setTimeout(() => controller.abort(), login ? 30000 : 20000);
+  try {
+    const response = await fetch(api, {
+      method: 'POST', mode: 'cors', cache: 'no-store', credentials: 'omit',
+      referrerPolicy: 'no-referrer', redirect: 'error',
+      body: JSON.stringify(fields), headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw Object.assign(new Error('Request failed'), { status: response.status });
+    if (login) {
+      // The login response also carries the full encrypted document.
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(), 90000);
+      status.textContent = 'Passcode accepted. Downloading the document…';
+    }
+    return await response.json();
+  } catch (error) {
+    if (error.name === 'AbortError' || error.name === 'TypeError') {
+      throw new DOMException('Connection interrupted', 'NetworkError');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function signIn(proof) {
+  const fields = { action: 'login', proof };
+  try {
+    return await request(fields);
+  } catch (error) {
+    if (error.name !== 'NetworkError' && ![502, 503, 504].includes(error.status)) throw error;
+    status.textContent = 'Connection interrupted. Retrying once…';
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return request(fields);
+  }
 }
 
 async function unlock(value) {
@@ -29,7 +59,7 @@ async function unlock(value) {
   }, master, 256);
   const key = async (label) => crypto.subtle.importKey('raw', await derive(label), 'AES-GCM', false, ['decrypt', 'encrypt']);
   const proof = encode(new Uint8Array(await derive('access')));
-  const { session, doc, lifetime } = await request({ action: 'login', proof });
+  const { session, doc, lifetime } = await signIn(proof);
   const notesKey = await key('discussion');
   async function open(secret, data) {
     const box = decode(data);
@@ -93,7 +123,7 @@ if (window.top !== window.self || !crypto.subtle || location.origin !== 'https:/
     event.preventDefault();
     if (submit.disabled) return;
     submit.disabled = true;
-    status.textContent = 'Opening…';
+    status.textContent = 'Checking the passcode…';
     const code = input.value.replace(/\s/g, '');
     input.value = '';
     try { await unlock(code); }
@@ -102,7 +132,8 @@ if (window.top !== window.self || !crypto.subtle || location.origin !== 'https:/
       submit.disabled = false;
       status.textContent = error.status === 401 ? 'That passcode didn’t work. Please try again.'
         : error.status === 429 ? 'Too many attempts. Try again in five minutes.'
-          : 'Unable to open the document. Please try again shortly.';
+          : error.name === 'NetworkError' ? 'Connection interrupted. Check your network and try again.'
+            : 'Unable to open the document. Please try again shortly.';
       input.focus();
     }
   });

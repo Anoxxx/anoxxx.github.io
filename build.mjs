@@ -21,6 +21,8 @@ await Promise.all([
   copy('reading/reader.mjs'),
   copy('reading/discussion.mjs'),
   copy('reading/discussion.css'),
+  copy('thesis/index.html'),
+  copy('thesis/reader.mjs'),
   copy('styles.css'),
   copy('brush-api.mjs'),
   copy('earth-model.mjs'),

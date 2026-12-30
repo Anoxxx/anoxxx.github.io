@@ -25,6 +25,8 @@ test('the production build is self-contained for GitHub Pages', async () => {
     'reading/reader.mjs',
     'reading/discussion.mjs',
     'reading/discussion.css',
+    'thesis/index.html',
+    'thesis/reader.mjs',
     'styles.css',
     'brush-api.mjs',
     'earth-model.mjs',
@@ -36,6 +38,11 @@ test('the production build is self-contained for GitHub Pages', async () => {
     'vendor/p5-brush.LICENSE.md',
   ];
   await Promise.all(expected.map((entry) => access(new URL(entry, build))));
+  const oldReader = await readFile(new URL('reading/reader.mjs', build), 'utf8');
+  assert.match(oldReader, /location\.replace\('\/thesis\/' \+ location\.hash\)/);
+  const thesis = await readFile(new URL('thesis/index.html', build), 'utf8');
+  assert.match(thesis, /type="password"/);
+  assert.doesNotMatch(thesis, /<article/);
 
   const html = await readFile(new URL('index.html', build), 'utf8');
   assert.match(html, /\.\/vendor\/p5-brush\.esm\.js/);

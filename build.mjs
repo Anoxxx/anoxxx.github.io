@@ -14,6 +14,10 @@ await mkdir(build, { recursive: true });
 
 await Promise.all([
   copy('index.html'),
+  copy('reading/index.html'),
+  copy('reading/reader.mjs'),
+  copy('reading/discussion.mjs'),
+  copy('reading/discussion.css'),
   copy('styles.css'),
   copy('brush-api.mjs'),
   copy('earth-model.mjs'),

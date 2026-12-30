@@ -18,6 +18,10 @@ test('the production build is self-contained for GitHub Pages', async () => {
 
   const expected = [
     'index.html',
+    'reading/index.html',
+    'reading/reader.mjs',
+    'reading/discussion.mjs',
+    'reading/discussion.css',
     'styles.css',
     'brush-api.mjs',
     'earth-model.mjs',

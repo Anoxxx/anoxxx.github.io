@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,nosnippet,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-kW0IwA5VwuaEsVdund/G9k6YzQg2vqVGfE7yiK2uAaQ='; style-src 'self' 'unsafe-inline'; font-src data:; connect-src https://reading-room-zf.ieffei.chatgpt.site; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Private reading · Zhengfei Zhang</title>
+  <style id="entrance">
+    body{margin:0;min-height:94svh;display:grid;place-items:center;background:#fffff8;color:#151510;font:19px/1.5 Georgia,serif}
+    main{width:min(86%,410px)}
+    h1{font-size:clamp(35px,6vw,45px);font-weight:400;line-height:1.12;letter-spacing:-.035em;margin:14px 0 20px}
+    p{margin:0 0 24px}
+    label,button,#status{font:16px/1.45 system-ui,sans-serif}
+    input,button{display:block;padding:13px 14px;box-sizing:border-box;width:100%;border:1px solid #62625c;border-radius:4px;background:transparent;font-size:17px}
+    input{margin:6px 0 15px}
+    button{background:#17221f;color:white;cursor:pointer}
+    button:disabled{opacity:.6}
+    #status{color:#913412;margin:13px 0;min-height:24px}
+    small{font-size:16px;color:#4c5249}
+  </style>
+</head>
+<body>
+  <main>
+    <small>Zhengfei Zhang</small>
+    <h1>Private reading</h1>
+    <p>Use the passcode you received to read and join the discussion.</p>
+    <form autocomplete="off">
+      <label for="code">Passcode</label>
+      <input type="password" id="code" required maxlength="80" autocapitalize="off" spellcheck="false" autocomplete="off">
+      <button disabled>Open document</button>
+      <div id="status" role="status"></div>
+    </form>
+    <small>Everyone with the passcode can read the comments.</small>
+    <noscript>This page requires JavaScript.</noscript>
+  </main>
+  <script type="module" src="./reader.mjs"></script>
+</body>
+</html>

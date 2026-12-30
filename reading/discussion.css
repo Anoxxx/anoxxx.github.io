@@ -1,0 +1,53 @@
+.rr-dock,.rr-pane,.rr-select{font:400 16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#192822}
+.rr-dock,.rr-pane,.rr-select{position:fixed;z-index:12}
+.rr-pane[hidden],.rr-select[hidden],.rr-composer[hidden],.rr-pane [hidden],.rr-showing{display:none!important}
+.rr-dock{right:24px;bottom:22px;display:flex;align-items:center;background:#fffff8;border:1px solid #bdbeb6;border-radius:5px;box-shadow:0 3px 16px #16261d12}
+.rr-dock button{padding:9px 14px;font-size:15px}
+.rr-open{font-weight:550}
+.rr-lock{border-left:1px solid #d8d9cc}
+.rr-select,.rr-solid{background:#1f3932;color:#fff;padding:8px 16px;border-radius:4px;border:0}
+.rr-select{z-index:14}
+.rr-pane{background:#fffffb;inset:0 0 0 auto;width:min(38vw,490px);box-shadow:0 0 24px #1c221a0d;border-left:1px solid #d6d5c9;padding:1.55rem;display:flex;flex-direction:column;overflow:auto}
+.rr-top,.rr-filter,.rr-row,.rr-author{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.rr-top{justify-content:space-between}
+.rr-top strong{font:400 1.8rem var(--book)}
+.rr-pane button{font-size:15px;cursor:pointer;text-align:left;line-height:1.5}
+.rr-pane button:focus-visible,.rr-composer :is(input,textarea):focus-visible{outline:2px solid #807125;outline-offset:3px}
+.rr-filter{margin:22px 0 12px;border-bottom:1px solid #d8dbd2;gap:14px}
+.rr-filter button{padding:0 0 8px;border-bottom:2px solid transparent}
+.rr-filter button:last-child{margin-left:auto;color:#16594f;font-weight:550}
+.rr-filter [aria-pressed=true]{border-color:currentColor;font-weight:600}
+.rr-pane .rr-hint{font-size:16px;line-height:1.5;color:#52584e}
+.rr-status:not(:empty){color:#933811;margin-bottom:10px}
+.rr-blocks{overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:80px}
+.rr-thread{padding:1rem 0;border-bottom:1px solid #d8dbd2;overflow-wrap:anywhere}
+.rr-message{margin-bottom:.9rem}
+.rr-message+.rr-message{border-left:1px solid #c8c4b7;padding-left:15px}
+.rr-message p{white-space:pre-wrap;margin:5px 0;font:400 16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.rr-author{gap:10px}
+.rr-author time,.rr-del{font-size:13px!important;color:#596155}
+.rr-del{margin-left:auto}
+.rr-pane .rr-quote,.rr-composer blockquote{font:18px/1.35 var(--book);display:block;margin:0 0 16px;padding:3px 10px;color:#373322;border-left:3px solid #dcbb44;max-height:5.8em;overflow:auto;background:#fcf8e6;overflow-wrap:anywhere}
+.rr-pane .rr-quote:hover{text-decoration:none;background:#fff0ae}
+.rr-row{justify-content:flex-end;color:#195545}
+.rr-composer{padding:12px 0 16px;border-bottom:1px solid #d8dbd2}
+.rr-composer input,.rr-composer textarea{display:block;width:100%;padding:9px 12px;background:transparent;color:inherit;border:1px solid #bdbeb5;border-radius:4px;font:inherit;margin-bottom:9px}
+.rr-composer textarea{resize:vertical}
+.rr-composer small{font-size:14px;display:block;color:#53594e;margin-bottom:12px}
+.rr-pane button:disabled{opacity:.6}
+::highlight(passages){background:#f9e9a4;color:#10100b}
+::highlight(chosen){background:#f5cc5f;color:#10100b}
+@media(min-width:940px){
+ body:has(.rr-showing) aside{visibility:hidden}
+ body:has(.rr-showing) header .layout{padding-right:min(38vw,490px);gap:22px}
+ body:has(.rr-showing) nav .roman{display:inline}
+ body:has(.rr-showing) nav .nav-long{display:none}
+}
+@media(max-width:939px){
+ .rr-pane{width:min(100%,440px);padding:18px}
+ .rr-dock{right:12px;bottom:calc(10px + env(safe-area-inset-bottom))}
+ .rr-filter{gap:9px}
+ .rr-filter button{font-size:14px}
+}
+@media(max-width:520px){.rr-pane{width:100%}.rr-dock button{padding:8px 12px}.rr-filter{margin-top:14px}}
+@media print{.rr-dock,.rr-pane,.rr-select{display:none!important}}
